@@ -111,6 +111,42 @@ export interface SkinJournalEntry {
   updatedAt: string;
 }
 
+export interface FaceSpotPin {
+  id: string;
+  x: number; // 0..100 percentage
+  y: number; // 0..100 percentage
+  zone: string;
+  label: string;
+  severity: 'low' | 'moderate' | 'elevated';
+  rednessScore: number; // 0..100 (higher = more redness)
+  pigmentationScore: number; // 0..100 (higher = more uneven pigment)
+  textureScore: number; // 0..100 (higher = smoother texture)
+  hydrationScore: number; // 0..100 (higher = better hydration radiance)
+  tip: string;
+  isUserSpot?: boolean;
+}
+
+export interface FaceScanAnalysis {
+  overallScore: number; // 0..100
+  lightingQuality: 'optimal' | 'dim' | 'bright';
+  metrics: {
+    clarity: number; // 0..100
+    calmness: number; // 0..100
+    evenness: number; // 0..100
+    hydration: number; // 0..100
+  };
+  suggestedJournal: {
+    dryness: number; // 0..5
+    redness: number; // 0..5
+    acne: number; // 0..5
+    pigmentation: number; // 0..5
+    hydration: number; // 0..5
+  };
+  spots: FaceSpotPin[];
+  summary: string;
+  scannedAt: string;
+}
+
 export interface ProgressPhoto {
   id: string;
   takenOn: string; // YYYY-MM-DD
@@ -120,6 +156,7 @@ export interface ProgressPhoto {
   localDataUrl?: string;
   signedUrl?: string;
   notes: string;
+  analysis?: FaceScanAnalysis;
   createdAt: string;
 }
 

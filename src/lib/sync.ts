@@ -14,6 +14,7 @@ import {
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import type {
   CompletionLog,
+  FaceScanAnalysis,
   NotificationPreferences,
   Product,
   ProgrammeEnrolment,
@@ -373,7 +374,13 @@ export async function pullRemoteState(userId: string): Promise<{
 export async function uploadProgressPhoto(
   userId: string | null,
   file: File,
-  meta: { takenOn: string; weekNumber: number; angle: 'front' | 'left' | 'right'; notes: string },
+  meta: {
+    takenOn: string;
+    weekNumber: number;
+    angle: 'front' | 'left' | 'right';
+    notes: string;
+    analysis?: FaceScanAnalysis;
+  },
 ): Promise<ProgressPhoto> {
   const id = makeId('photo');
   const localDataUrl = await fileToCompressedDataUrl(file, 1080, 0.84);
@@ -410,6 +417,7 @@ export async function uploadProgressPhoto(
           signedUrl: signed?.signedUrl ?? localDataUrl,
           localDataUrl,
           notes: meta.notes,
+          analysis: meta.analysis,
           createdAt: new Date().toISOString(),
         };
         await idbPutPhoto(photo);
@@ -425,10 +433,15 @@ export async function uploadProgressPhoto(
     angle: meta.angle,
     localDataUrl,
     notes: meta.notes,
+    analysis: meta.analysis,
     createdAt: new Date().toISOString(),
   };
   await idbPutPhoto(localPhoto);
   return localPhoto;
+}
+
+export async function saveUpdatedProgressPhoto(photo: ProgressPhoto): Promise<void> {
+  await idbPutPhoto(photo);
 }
 
 function fileToCompressedDataUrl(file: File, maxDim = 1080, quality = 0.82): Promise<string> {

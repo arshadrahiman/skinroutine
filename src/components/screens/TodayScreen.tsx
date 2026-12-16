@@ -5,6 +5,7 @@ import {
   ChevronDown,
   Flame,
   Moon,
+  ScanFace,
   ShieldAlert,
   SkipForward,
   Sparkles,
@@ -30,9 +31,11 @@ import type { CompletionLog, RoutinePeriod, RoutineStepDefinition, StepStatus } 
 export function TodayScreen({
   highlightPeriod,
   onNavigateTab,
+  onOpenFaceScan,
 }: {
   highlightPeriod?: RoutinePeriod | null;
   onNavigateTab: (tab: 'routine' | 'progress' | 'journal' | 'settings') => void;
+  onOpenFaceScan?: () => void;
 }) {
   const {
     profile,
@@ -226,6 +229,35 @@ export function TodayScreen({
           })}
         </div>
       </Card>
+
+      {/* AI Face Scan Quick Action */}
+      {onOpenFaceScan && (
+        <button
+          type="button"
+          onClick={onOpenFaceScan}
+          className="w-full text-left rounded-3xl bg-white dark:bg-[#1E2523] border border-[#193E35]/12 dark:border-[#A8BBA5]/20 px-4 py-3 shadow-[0_6px_24px_-12px_rgba(25,62,53,0.12)] flex items-center justify-between gap-3 hover:border-[#193E35]/30 transition-all active:scale-[0.99] cursor-pointer"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="h-10 w-10 rounded-2xl bg-[#193E35] text-[#A8BBA5] flex items-center justify-center shrink-0">
+              <ScanFace className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <p className="text-sm font-bold text-[#161B1A] dark:text-[#F6F5F0]">
+                  AI Face Scan
+                </p>
+                <span className="rounded-full bg-[#A8BBA5]/25 text-[#193E35] dark:text-[#A8BBA5] px-2 py-0.5 text-[10px] font-bold">
+                  Spot Click
+                </span>
+              </div>
+              <p className="text-[11px] text-[#53605C] dark:text-[#B8C4BF] truncate">
+                Tap spots on camera to analyse redness, texture &amp; hydration
+              </p>
+            </div>
+          </div>
+          <Sparkles className="h-4 w-4 text-[#193E35] dark:text-[#D9BE98] shrink-0" />
+        </button>
+      )}
 
       {/* Morning Routine Card */}
       <RoutineCard

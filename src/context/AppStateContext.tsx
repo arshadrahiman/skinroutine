@@ -23,10 +23,12 @@ import {
   flushSyncQueue,
   pullRemoteState,
   queueOrSyncMutation,
+  saveUpdatedProgressPhoto,
   uploadProgressPhoto,
 } from '@/lib/sync';
 import type {
   CompletionLog,
+  FaceScanAnalysis,
   NotificationPreferences,
   Product,
   ProgrammeEnrolment,
@@ -74,8 +76,15 @@ interface AppStateContextValue {
   saveJournalEntry: (entry: Omit<SkinJournalEntry, 'id' | 'updatedAt'> & { id?: string }) => Promise<void>;
   addProgressPhoto: (
     file: File,
-    meta: { takenOn: string; weekNumber: number; angle: 'front' | 'left' | 'right'; notes: string },
+    meta: {
+      takenOn: string;
+      weekNumber: number;
+      angle: 'front' | 'left' | 'right';
+      notes: string;
+      analysis?: FaceScanAnalysis;
+    },
   ) => Promise<ProgressPhoto>;
+  updateProgressPhoto: (photo: ProgressPhoto) => Promise<void>;
   removeProgressPhoto: (photo: ProgressPhoto) => Promise<void>;
   updateNotificationPrefs: (patch: Partial<NotificationPreferences>) => Promise<void>;
   syncNow: () => Promise<void>;
@@ -413,7 +422,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   const addProgressPhoto = useCallback(
     async (
       file: File,
-      meta: { takenOn: string; weekNumber: number; angle: 'front' | 'left' | 'right'; notes: string },
+      meta: {
+        takenOn: string;
+        weekNumber: number;
+        angle: 'front' | 'left' | 'right';
+        notes: string;
+        analysis?: FaceScanAnalysis;
+      },
     ) => {
       const photo = await uploadProgressPhoto(userId, file, meta);
       setPhotos((prev) => [photo, ...prev]);
@@ -421,6 +436,11 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     },
     [userId],
   );
+
+  const updateProgressPhoto = useCallback(async (photo: ProgressPhoto) => {
+    setPhotos((prev) => prev.map((p) => (p.id === photo.id ? photo : p)));
+    await saveUpdatedProgressPhoto(photo);
+  }, []);
 
   const removeProgressPhoto = useCallback(
     async (photo: ProgressPhoto) => {
@@ -482,6 +502,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       saveProduct,
       saveJournalEntry,
       addProgressPhoto,
+      updateProgressPhoto,
       removeProgressPhoto,
       updateNotificationPrefs,
       syncNow,
@@ -513,6 +534,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       saveProduct,
       saveJournalEntry,
       addProgressPhoto,
+      updateProgressPhoto,
       removeProgressPhoto,
       updateNotificationPrefs,
       syncNow,

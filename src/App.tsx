@@ -30,8 +30,9 @@ function SkinRoutineShell() {
   const [activeTab, setActiveTab] = useState<TabId>('today');
   const [highlightRoutine, setHighlightRoutine] = useState<RoutinePeriod | null>(null);
   const [journalSubTab, setJournalSubTab] = useState<'checkin' | 'photos' | undefined>(undefined);
+  const [autoOpenScanner, setAutoOpenScanner] = useState(false);
 
-  // Support notification deep links (?tab=journal&action=photo, ?tab=today&routine=am)
+  // Support notification deep links (?tab=journal&action=photo, ?tab=journal&action=scan, ?tab=today&routine=am)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const tabParam = params.get('tab') as TabId | null;
@@ -46,6 +47,10 @@ function SkinRoutineShell() {
     }
     if (actionParam === 'photo') {
       setJournalSubTab('photos');
+    }
+    if (actionParam === 'scan') {
+      setJournalSubTab('photos');
+      setAutoOpenScanner(true);
     }
   }, []);
 
@@ -89,11 +94,22 @@ function SkinRoutineShell() {
               <TodayScreen
                 highlightPeriod={highlightRoutine}
                 onNavigateTab={(tab) => setActiveTab(tab)}
+                onOpenFaceScan={() => {
+                  setJournalSubTab('photos');
+                  setAutoOpenScanner(true);
+                  setActiveTab('journal');
+                }}
               />
             )}
             {activeTab === 'routine' && <RoutineScreen />}
             {activeTab === 'progress' && <ProgressScreen />}
-            {activeTab === 'journal' && <JournalScreen initialSubTab={journalSubTab} />}
+            {activeTab === 'journal' && (
+              <JournalScreen
+                initialSubTab={journalSubTab}
+                autoOpenScanner={autoOpenScanner}
+                onScannerConsumed={() => setAutoOpenScanner(false)}
+              />
+            )}
             {activeTab === 'settings' && <SettingsScreen />}
           </motion.div>
         </AnimatePresence>

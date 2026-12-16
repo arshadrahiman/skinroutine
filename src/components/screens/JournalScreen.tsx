@@ -8,17 +8,22 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 import {
-  Camera,
   Check,
   Columns2,
+  Crosshair,
+  ImagePlus,
   NotebookPen,
+  ScanFace,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
+import { FaceScanCameraModal } from '@/components/FaceScanCameraModal';
 import { Badge, Button, Card } from '@/components/ui/primitives';
 import { useAppState } from '@/context/AppStateContext';
 import { diffDays, formatShortDate } from '@/lib/date';
 import { cn } from '@/lib/utils';
+import type { FaceScanAnalysis, ProgressPhoto } from '@/types/skinroutine';
 
 type MetricKey =
   | 'dryness'
@@ -39,7 +44,15 @@ const METRICS: Array<{ key: MetricKey; label: string; positive?: boolean }> = [
   { key: 'hydration', label: 'Hydration', positive: true },
 ];
 
-export function JournalScreen({ initialSubTab }: { initialSubTab?: 'checkin' | 'photos' }) {
+export function JournalScreen({
+  initialSubTab,
+  autoOpenScanner,
+  onScannerConsumed,
+}: {
+  initialSubTab?: 'checkin' | 'photos';
+  autoOpenScanner?: boolean;
+  onScannerConsumed?: () => void;
+}) {
   const {
     todayDate,
     enrolment,
@@ -47,6 +60,7 @@ export function JournalScreen({ initialSubTab }: { initialSubTab?: 'checkin' | '
     photos,
     saveJournalEntry,
     addProgressPhoto,
+    updateProgressPhoto,
     removeProgressPhoto,
   } = useAppState();
 
@@ -83,15 +97,33 @@ export function JournalScreen({ initialSubTab }: { initialSubTab?: 'checkin' | '
     setNotes(existingForDate?.notes ?? '');
   }, [existingForDate, entryDate]);
 
-  // Photo state
+  // Photo & AI Face Scan state
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [photoAngle, setPhotoAngle] = useState<'front' | 'left' | 'right'>('front');
   const [photoNotes, setPhotoNotes] = useState('');
-  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [inspectingPhoto, setInspectingPhoto] = useState<ProgressPhoto | null>(null);
+  const [pendingScanFile, setPendingScanFile] = useState<File | null>(null);
   const [compareMode, setCompareMode] = useState<'side-by-side' | 'slider'>('side-by-side');
   const [beforeId, setBeforeId] = useState<string>('');
   const [afterId, setAfterId] = useState<string>('');
   const [splitPct, setSplitPct] = useState(50);
+
+  React.useEffect(() => {
+    if (initialSubTab) {
+      setSubTab(initialSubTab);
+    }
+  }, [initialSubTab]);
+
+  React.useEffect(() => {
+    if (autoOpenScanner) {
+      setSubTab('photos');
+      setInspectingPhoto(null);
+      setPendingScanFile(null);
+      setScannerOpen(true);
+      onScannerConsumed?.();
+    }
+  }, [autoOpenScanner, onScannerConsumed]);
 
   React.useEffect(() => {
     if (photos.length >= 2) {
@@ -114,23 +146,59 @@ export function JournalScreen({ initialSubTab }: { initialSubTab?: 'checkin' | '
     window.setTimeout(() => setSavedToast(false), 2200);
   };
 
-  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setUploadingPhoto(true);
-    try {
-      const created = await addProgressPhoto(file, {
-        takenOn: todayDate,
-        weekNumber: enrolment.currentWeek,
-        angle: photoAngle,
-        notes: photoNotes.trim(),
+    setInspectingPhoto(null);
+    setPendingScanFile(file);
+    setScannerOpen(true);
+    e.target.value = '';
+  };
+
+  const handleSaveAiScan = async (payload: {
+    file?: File;
+    angle: 'front' | 'left' | 'right';
+    notes: string;
+    analysis: FaceScanAnalysis;
+    syncToJournal: boolean;
+    existingPhoto?: ProgressPhoto;
+  }) => {
+    if (payload.existingPhoto) {
+      await updateProgressPhoto({
+        ...payload.existingPhoto,
+        notes: payload.notes.trim(),
+        analysis: payload.analysis,
       });
-      setPhotoNotes('');
-      setAfterId(created.id);
-      if (!beforeId) setBeforeId(created.id);
-    } finally {
-      setUploadingPhoto(false);
-      e.target.value = '';
+      return;
+    }
+    if (!payload.file) return;
+
+    const created = await addProgressPhoto(payload.file, {
+      takenOn: todayDate,
+      weekNumber: enrolment.currentWeek,
+      angle: payload.angle,
+      notes: payload.notes.trim() || photoNotes.trim(),
+      analysis: payload.analysis,
+    });
+    setPhotoNotes('');
+    setAfterId(created.id);
+    if (!beforeId) setBeforeId(created.id);
+
+    if (payload.syncToJournal) {
+      const todayExisting = journal.find((j) => j.entryDate === todayDate);
+      await saveJournalEntry({
+        entryDate: todayDate,
+        dryness: payload.analysis.suggestedJournal.dryness,
+        redness: payload.analysis.suggestedJournal.redness,
+        burning: todayExisting?.burning ?? 0,
+        peeling: todayExisting?.peeling ?? 0,
+        acne: payload.analysis.suggestedJournal.acne,
+        pigmentation: payload.analysis.suggestedJournal.pigmentation,
+        hydration: payload.analysis.suggestedJournal.hydration,
+        notes:
+          todayExisting?.notes ||
+          `AI Face Scan (${payload.analysis.overallScore}/100): ${payload.analysis.summary}`,
+      });
     }
   };
 
@@ -377,22 +445,87 @@ export function JournalScreen({ initialSubTab }: { initialSubTab?: 'checkin' | '
               ref={fileInputRef}
               type="file"
               accept="image/*"
-              capture="user"
               onChange={handlePhotoUpload}
               className="hidden"
             />
 
-            <Button
-              type="button"
-              size="lg"
-              className="w-full"
-              disabled={uploadingPhoto}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <Camera className="h-4 w-4" />
-              {uploadingPhoto ? 'Saving private photo…' : 'Capture or upload photo'}
-            </Button>
+            <div className="grid grid-cols-1 gap-2">
+              <Button
+                type="button"
+                size="lg"
+                className="w-full justify-between px-4"
+                onClick={() => {
+                  setInspectingPhoto(null);
+                  setPendingScanFile(null);
+                  setScannerOpen(true);
+                }}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <ScanFace className="h-4.5 w-4.5" />
+                  Launch AI Face Scan Camera
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold">
+                  <Sparkles className="h-3 w-3" /> Spot Click
+                </span>
+              </Button>
+
+              <Button
+                type="button"
+                variant="secondary"
+                size="md"
+                className="w-full"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <ImagePlus className="h-4 w-4" />
+                Upload photo for AI spot analysis
+              </Button>
+            </div>
           </Card>
+
+          {latestPhoto?.analysis && (
+            <Card className="p-4 space-y-2.5 bg-gradient-to-br from-[#193E35] to-[#122D27] text-[#F6F5F0] border-0">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-[#D9BE98]" />
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#A8BBA5]">
+                      Latest AI Face Telemetry · W{latestPhoto.weekNumber}
+                    </p>
+                    <p className="text-sm font-bold">
+                      Skin Score {latestPhoto.analysis.overallScore}/100
+                    </p>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="sand"
+                  onClick={() => {
+                    setPendingScanFile(null);
+                    setInspectingPhoto(latestPhoto);
+                    setScannerOpen(true);
+                  }}
+                >
+                  <Crosshair className="h-3.5 w-3.5" /> Inspect Spots
+                </Button>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5 text-center pt-1">
+                {(
+                  [
+                    ['Clarity', latestPhoto.analysis.metrics.clarity],
+                    ['Calm', latestPhoto.analysis.metrics.calmness],
+                    ['Evenness', latestPhoto.analysis.metrics.evenness],
+                    ['Hydration', latestPhoto.analysis.metrics.hydration],
+                  ] as const
+                ).map(([label, val]) => (
+                  <div key={label} className="rounded-xl bg-white/10 py-1.5 px-1">
+                    <p className="text-[10px] text-[#A8BBA5]">{label}</p>
+                    <p className="text-xs font-bold tabular-nums">{val}%</p>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
 
           {/* Before & After Comparison */}
           {photos.length >= 1 && (
@@ -527,19 +660,37 @@ export function JournalScreen({ initialSubTab }: { initialSubTab?: 'checkin' | '
           {/* Photo Timeline Gallery */}
           {photos.length > 0 && (
             <Card className="p-4 space-y-3">
-              <h3 className="text-sm font-bold">Saved Progress Timeline</h3>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold">Saved Progress Timeline</h3>
+                <span className="text-[11px] text-[#7C8884]">Tap photo for Spot Inspector</span>
+              </div>
               <div className="grid grid-cols-3 gap-2">
                 {photos.map((photo) => (
                   <div
                     key={photo.id}
                     className="group relative aspect-square rounded-2xl overflow-hidden bg-[#EFEDE6] dark:bg-[#161B1A]"
                   >
-                    <img
-                      src={photo.signedUrl || photo.localDataUrl}
-                      alt={`Week ${photo.weekNumber}`}
-                      className="h-full w-full object-cover"
-                    />
-                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent p-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPendingScanFile(null);
+                        setInspectingPhoto(photo);
+                        setScannerOpen(true);
+                      }}
+                      className="h-full w-full block cursor-pointer"
+                    >
+                      <img
+                        src={photo.signedUrl || photo.localDataUrl}
+                        alt={`Week ${photo.weekNumber}`}
+                        className="h-full w-full object-cover"
+                      />
+                    </button>
+                    {photo.analysis && (
+                      <span className="pointer-events-none absolute top-1.5 left-1.5 rounded-full bg-[#193E35]/88 border border-[#A8BBA5]/40 px-1.5 py-0.5 text-[9px] font-bold text-[#F6F5F0]">
+                        AI {photo.analysis.overallScore}
+                      </span>
+                    )}
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent p-1.5">
                       <p className="text-[10px] font-bold text-white">
                         W{photo.weekNumber} · {photo.angle}
                       </p>
@@ -560,6 +711,19 @@ export function JournalScreen({ initialSubTab }: { initialSubTab?: 'checkin' | '
           )}
         </>
       )}
+
+      <FaceScanCameraModal
+        open={scannerOpen}
+        onClose={() => {
+          setScannerOpen(false);
+          setInspectingPhoto(null);
+          setPendingScanFile(null);
+        }}
+        initialAngle={photoAngle}
+        inspectPhoto={inspectingPhoto}
+        initialFile={pendingScanFile}
+        onSaveScan={handleSaveAiScan}
+      />
     </div>
   );
 }
