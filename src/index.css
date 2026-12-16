@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --bg-canvas: #F6F5F0;
+    --bg-card: #FFFFFF;
+    --bg-elevated: #EFEDE6;
+    --text-primary: #161B1A;
+    --text-secondary: #53605C;
+    --text-muted: #7C8884;
+    --border-subtle: rgba(25, 62, 53, 0.1);
+    --accent-forest: #193E35;
+    --accent-sage: #A8BBA5;
+    --accent-sand: #D9BE98;
+  }
+
+  .dark {
+    --bg-canvas: #161B1A;
+    --bg-card: #1E2523;
+    --bg-elevated: #252E2C;
+    --text-primary: #F6F5F0;
+    --text-secondary: #B8C4BF;
+    --text-muted: #82918C;
+    --border-subtle: rgba(168, 187, 165, 0.14);
+    --accent-forest: #24574B;
+    --accent-sage: #A8BBA5;
+    --accent-sand: #D9BE98;
+  }
+
+  html {
+    font-family: 'Manrope', 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    overscroll-behavior-y: contain;
+    margin: 0;
+  }
+}
+
+.safe-top {
+  padding-top: max(env(safe-area-inset-top), 0.75rem);
+}
+
+.safe-bottom {
+  padding-bottom: max(env(safe-area-inset-bottom), 0.75rem);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

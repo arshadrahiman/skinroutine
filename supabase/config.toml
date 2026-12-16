@@ -1,0 +1,19 @@
+project_id = "skinroutine"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "storage"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["https://localhost:5173"]
+
+[functions.send-push-reminders]
+verify_jwt = false
+
+[functions.push-subscribe]
+verify_jwt = true
